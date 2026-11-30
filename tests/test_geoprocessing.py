@@ -4550,14 +4550,16 @@ class TestGeoprocessing(unittest.TestCase):
         """PGP: align_and_resize_raster_stack with comparison projection."""
         driver = gdal.GetDriverByName("GTiff")
 
-        wgs84_sr = osr.SpatialReference(epsg=4326)  # WGS84
+        wgs84_sr = osr.SpatialReference()
+        wgs84_sr.ImportFromEPSG(4326)  # WGS84
         base_path_a = os.path.join(self.workspace_dir, 'base_a.tif')
         raster_a = driver.Create(base_path_a, 180, 80, 1, gdal.GDT_Int32)
         raster_a.SetProjection(wgs84_sr.ExportToWkt())
         raster_a.SetGeoTransform([-140, 1, 0, 0, 0, -1])
         raster_a.FlushCache()
 
-        target_ref = osr.SpatialReference(epsg=32737)  # UTM Zone 37S
+        target_ref = osr.SpatialReference()
+        target_ref.ImportFromEPSG(32737)  # UTM Zone 37S
         base_path_b = os.path.join(self.workspace_dir, 'base_b.tif')
         raster_b = driver.Create(base_path_b, 10, 10, 1, gdal.GDT_Int32)
         raster_b.SetProjection(target_ref.ExportToWkt())
