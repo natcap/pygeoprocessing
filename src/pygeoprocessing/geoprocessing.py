@@ -70,7 +70,9 @@ _VALID_GDAL_TYPES = (
 
 _LOGGING_PERIOD = 5.0  # min 5.0 seconds per update log message for the module
 _LARGEST_ITERBLOCK = 2**16  # largest block for iterblocks to read in cells
-EQUAL_EARTH_WKT = osr.SpatialReference(epsg=8857).ExportToWkt()  # Equal Earth
+EQUAL_EARTH_SR = osr.SpatialReference()
+EQUAL_EARTH_SR.ImportFromEPSG(8857)
+EQUAL_EARTH_WKT = EQUAL_EARTH_SR.ExportToWkt()
 
 
 class TimedLoggingAdapter(logging.LoggerAdapter):
