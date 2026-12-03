@@ -4572,7 +4572,7 @@ class TestGeoprocessing(unittest.TestCase):
         # Align a large WGS84 raster wrapping 180 degrees around the earth
         # to a small raster in a UTM zone projection. Without
         # comparison_projection_wkt left at its default setting, this
-        # raises an error because the larger bounding box can't be directly
+        # would have raised an error because the larger bounding box can't be directly
         # reprojected into the target projection.
         pygeoprocessing.align_and_resize_raster_stack(
             [base_path_a, base_path_b], [target_path_a, target_path_b],
