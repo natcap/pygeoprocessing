@@ -807,7 +807,7 @@ def align_and_resize_raster_stack(
         base_raster_path_list, target_raster_path_list, resample_method_list,
         target_pixel_size, bounding_box_mode, base_vector_path_list=None,
         raster_align_index=None, base_projection_wkt_list=None,
-        comparison_projection_wkt=EQUAL_EARTH_WKT, target_projection_wkt=None,
+        target_projection_wkt=None, comparison_projection_wkt=EQUAL_EARTH_WKT,
         mask_options=None, vector_mask_options=None, gdal_warp_options=None,
         raster_driver_creation_tuple=DEFAULT_GTIFF_CREATION_TUPLE_OPTIONS,
         osr_axis_mapping_strategy=DEFAULT_OSR_AXIS_MAPPING_STRATEGY,
@@ -862,6 +862,10 @@ def align_and_resize_raster_stack(
             ``base_raster_path_list``. If a value is ``None``, the projection
             is read directly from the raster. Use this argument if there are
             rasters with no projection defined, but the projections are known.
+        target_projection_wkt (string): if not ``None``, this is the desired
+            projection of all target rasters in Well Known Text format, and
+            target rasters will be warped to this projection. If ``None``,
+            the base SRS will be passed to the target.
         comparison_projection_wkt (string): WKT representation of the
             projection in which to compare input bounding boxes. All input
             bounding boxes will be transformed to this projection before
@@ -881,10 +885,6 @@ def align_and_resize_raster_stack(
             the second transformation. Must be set to ``None`` if
             ``target_projection_wkt`` is ``None``. Must be defined if
             ``target_projection_wkt`` is defined.
-        target_projection_wkt (string): if not ``None``, this is the desired
-            projection of all target rasters in Well Known Text format, and
-            target rasters will be warped to this projection. If ``None``,
-            the base SRS will be passed to the target.
         mask_options (dict): optional, if not None, this is a
             dictionary of options to use an existing vector's geometry to
             mask out pixels in the target raster that do not overlap the
