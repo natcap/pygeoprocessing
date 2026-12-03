@@ -1,12 +1,7 @@
-In this license, "Natural Capital Project" is defined as the parties of the
-Board of Trustees of the Leland Stanford Junior University, The Nature
-Conservancy, World Wildlife Fund Inc., and the Regents of the University of
-Minnesota.
-
 This tool has an open license. All people are invited to use the tool
 under the following conditions and terms:
 
-Copyright (c) 2021, Natural Capital Project
+Copyright (c) 2026, Natural Capital Alliance
 
 All rights reserved.
 
