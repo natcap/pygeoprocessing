@@ -70,6 +70,10 @@ _VALID_GDAL_TYPES = (
 
 _LOGGING_PERIOD = 5.0  # min 5.0 seconds per update log message for the module
 _LARGEST_ITERBLOCK = 2**16  # largest block for iterblocks to read in cells
+EQUAL_EARTH_SR = osr.SpatialReference()
+EQUAL_EARTH_SR.ImportFromEPSG(8857)
+EQUAL_EARTH_WKT = EQUAL_EARTH_SR.ExportToWkt()
+
 
 class TimedLoggingAdapter(logging.LoggerAdapter):
     """A logging adapter to restrict logging based on a timer.
@@ -803,8 +807,8 @@ def align_and_resize_raster_stack(
         base_raster_path_list, target_raster_path_list, resample_method_list,
         target_pixel_size, bounding_box_mode, base_vector_path_list=None,
         raster_align_index=None, base_projection_wkt_list=None,
-        target_projection_wkt=None, mask_options=None,
-        vector_mask_options=None, gdal_warp_options=None,
+        target_projection_wkt=None, comparison_projection_wkt=EQUAL_EARTH_WKT,
+        mask_options=None, vector_mask_options=None, gdal_warp_options=None,
         raster_driver_creation_tuple=DEFAULT_GTIFF_CREATION_TUPLE_OPTIONS,
         osr_axis_mapping_strategy=DEFAULT_OSR_AXIS_MAPPING_STRATEGY,
         working_dir=None):
@@ -862,6 +866,25 @@ def align_and_resize_raster_stack(
             projection of all target rasters in Well Known Text format, and
             target rasters will be warped to this projection. If ``None``,
             the base SRS will be passed to the target.
+        comparison_projection_wkt (string): WKT representation of the
+            projection in which to compare input bounding boxes. All input
+            bounding boxes will be transformed to this projection before
+            calculating their union or intersection. It is important to
+            distinguish between the comparison projection and the target
+            projection whenever an input bounding box might extend beyond the
+            usable extent of the target projection (for instance, a global
+            layer in WGS84 being aligned to a smaller area in a UTM zone
+            projection). If the global bounding box can't be accurately
+            represented in the comparison projection, the calculated
+            intersection will be incorrect. Therefore it is recommended to use
+            the default (Equal Earth, EPSG:8857) or another projection with
+            global coverage unless you are sure that all inputs fall within the
+            target projection extent. In that case, you can set
+            ``comparison_projection_wkt`` to the same value as
+            ``target_projection_wkt`` and avoid some inaccuracy introduced by
+            the second transformation. Must be set to ``None`` if
+            ``target_projection_wkt`` is ``None``. Must be defined if
+            ``target_projection_wkt`` is defined.
         mask_options (dict): optional, if not None, this is a
             dictionary of options to use an existing vector's geometry to
             mask out pixels in the target raster that do not overlap the
@@ -973,6 +996,15 @@ def align_and_resize_raster_stack(
             "Alignment index is out of bounds of the datasets index: %s"
             " n_elements %s" % (raster_align_index, n_rasters))
 
+    if comparison_projection_wkt and target_projection_wkt is None:
+        raise ValueError(
+            "comparison_projection_wkt must be set to None if "
+            "target_projection_wkt is None.")
+    if target_projection_wkt and comparison_projection_wkt is None:
+        raise ValueError(
+            "comparison_projection_wkt must be defined if "
+            "target_projection_wkt is defined.")
+
     _assert_is_valid_pixel_size(target_pixel_size)
 
     # used to get bounding box, projection, and possible alignment info
@@ -996,12 +1028,15 @@ def align_and_resize_raster_stack(
         else:
             vector_info_list = []
 
-        raster_bounding_box_list = []
+        # create a list of bounding boxes of all the raster and vector inputs,
+        # transformed to the comparison projection (or left as-is if the
+        # comparison_projection_wkt is None)
+        bounding_box_list = []
         for raster_index, raster_info in enumerate(raster_info_list):
             # this block calculates the base projection of ``raster_info`` if
             # ``target_projection_wkt`` is defined, thus implying a
             # reprojection will be necessary.
-            if target_projection_wkt:
+            if comparison_projection_wkt:
                 if base_projection_wkt_list and \
                         base_projection_wkt_list[raster_index]:
                     # a base is defined, use that
@@ -1015,29 +1050,36 @@ def align_and_resize_raster_stack(
                         raise ValueError(
                             "no projection for raster %s" %
                             base_raster_path_list[raster_index])
-                # since the base spatial reference is potentially different
-                # than the target, we need to transform the base bounding
-                # box into target coordinates so later we can calculate
-                # accurate bounding box overlaps in the target coordinate
-                # system
-                raster_bounding_box_list.append(
+                # transform the bounding box from its source projection to the
+                # comparison projection, in which we'll calculate the
+                # intersection or union of all the bounding boxes
+                bounding_box_list.append(
                     transform_bounding_box(
                         raster_info['bounding_box'],
-                        base_raster_projection_wkt, target_projection_wkt))
+                        base_raster_projection_wkt,
+                        comparison_projection_wkt))
             else:
-                raster_bounding_box_list.append(raster_info['bounding_box'])
+                bounding_box_list.append(raster_info['bounding_box'])
 
-        # include the vector bounding box information to make a global list
-        # of target bounding boxes
-        bounding_box_list = [
-            vector_info['bounding_box'] if target_projection_wkt is None else
-            transform_bounding_box(
-                vector_info['bounding_box'],
-                vector_info['projection_wkt'], target_projection_wkt)
-            for vector_info in vector_info_list] + raster_bounding_box_list
+        for vector_info in vector_info_list:
+            if comparison_projection_wkt:
+                bounding_box_list.append(
+                    transform_bounding_box(
+                        vector_info['bounding_box'],
+                        vector_info['projection_wkt'],
+                        comparison_projection_wkt))
+            else:
+                bounding_box_list.append(vector_info['bounding_box'])
 
         target_bounding_box = merge_bounding_box_list(
             bounding_box_list, bounding_box_mode)
+        # if needed, transform the computed bounding box from the
+        # comparison projection to the final target projection
+        if comparison_projection_wkt:
+            target_bounding_box = transform_bounding_box(
+                bounding_box=target_bounding_box,
+                base_projection_wkt=comparison_projection_wkt,
+                target_projection_wkt=target_projection_wkt)
 
     if mask_options:
         # ensure the mask exists and intersects with the target bounding box

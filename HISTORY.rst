@@ -10,6 +10,13 @@ Unreleased Changes
   This reflects the currently-supported python versions, and the minimum GDAL 
   version that is in the Debian:stable (Trixie) apt repository.
   https://github.com/natcap/pygeoprocessing/issues/492
+* Added a new argument ``comparison_projection_wkt`` to
+  ``align_and_resize_raster_stack``. This addresses a bug that could arise when
+  an input bounding box extends beyond the usable extent of the target
+  projection (for instance, a global layer in WGS84 being aligned to a smaller
+  area in a UTM zone projection). Bounding box intersections can now be
+  calculated in a global projection given by the  ``comparison_projection_wkt``
+  in order to prevent this. https://github.com/natcap/pygeoprocessing/issues/509
 
 
 2.4.12 (2026-11-03)
