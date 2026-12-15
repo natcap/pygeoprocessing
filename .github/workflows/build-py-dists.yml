@@ -1,6 +1,12 @@
 name: Python distributions
 on: [push, pull_request]
 
+# SPEC-0008 recommends least-privilege tokens, so we drop all permissions by
+# default and grant them per-job.
+# https://scientific-python.org/specs/spec-0008/
+# https://github.com/natcap/pygeoprocessing/issues/498
+permissions: {}
+
 concurrency:
   # make sure only one run of this workflow for a given PR or a given branch
   # can happen at one time. previous queued or started runs will be cancelled.
@@ -22,6 +28,8 @@ jobs:
     build-wheels:
         name: Wheel
         runs-on: ${{ matrix.os }}
+        permissions:
+            contents: read
         strategy:
             fail-fast: false
             matrix:
@@ -29,16 +37,17 @@ jobs:
                 python-version: ["3.11", "3.12", "3.13", "3.14"]
 
         steps:
-            - uses: actions/checkout@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
               with:
                   # Fetch all history so that setuptools_scm can build the correct version string.
                   fetch-depth: 0
+                  persist-credentials: false
 
             - name: Fetch git tags
               run: git fetch origin +refs/tags/*:refs/tags/*
 
             - name: setup-micromamba
-              uses: mamba-org/setup-micromamba@v3
+              uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39  # v3.2.1
               with:
                 condarc: |
                   channels:
@@ -63,7 +72,7 @@ jobs:
                 rm tmp/*/*.dist-info/*.bak
                 wheel pack tmp/* --dest-dir dist
 
-            - uses: actions/upload-artifact@v7
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
               with:
                   name: Wheel for ${{ matrix.os }} ${{ matrix.python-version }}
                   path: dist
@@ -71,17 +80,20 @@ jobs:
     build-sdist:
         name: Source Dist
         runs-on: ubuntu-latest
+        permissions:
+            contents: read
         steps:
-            - uses: actions/checkout@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
               with:
                   # Fetch all history so that setuptools_scm can build the correct version string.
                   fetch-depth: 0
+                  persist-credentials: false
 
             - name: Fetch git tags
               run: git fetch origin +refs/tags/*:refs/tags/*
 
             - name: setup-micromamba
-              uses: mamba-org/setup-micromamba@v3
+              uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39  # v3.2.1
               with:
                 condarc: |
                   channels:
@@ -96,7 +108,7 @@ jobs:
             - name: Build source distribution
               run: python -m build --sdist
 
-            - uses: actions/upload-artifact@v7
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
               with:
                   name: Source distribution
                   path: dist
