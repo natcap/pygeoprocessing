@@ -1,10 +1,7 @@
 name: Python distributions
-on:
-  push:
-  pull_request:
-  # Publishing a GitHub release triggers the PyPI upload in the publish job.
-  release:
-    types: [published]
+# Pushing a release tag (e.g. 2.4.13) to natcap/pygeoprocessing triggers the
+# release jobs below, which are skipped for all other pushes.
+on: [push, pull_request]
 
 # SPEC-0008 recommends least-privilege tokens, so we drop all permissions by
 # default and grant them per-job.
@@ -126,10 +123,72 @@ jobs:
                   name: Source distribution
                   path: dist
 
+    check-release:
+        name: Check release
+        # Forks shouldn't try to release, and the jobs downstream of this one
+        # are skipped when it's skipped.
+        if: startsWith(github.ref, 'refs/tags/') && github.repository == 'natcap/pygeoprocessing'
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+              with:
+                  # Full history is needed for the ancestry check below.
+                  fetch-depth: 0
+                  persist-credentials: false
+
+            - name: Check tag format
+              run: |
+                if [[ ! "$GITHUB_REF_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+                    echo "Tag $GITHUB_REF_NAME is not a release version (X.Y.Z)"
+                    exit 1
+                fi
+
+            # Releases should only come from merged release PRs, so the tagged
+            # commit must already be on main.
+            - name: Check tag is on main
+              run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
+            - name: Check HISTORY.rst
+              run: python3 ci/release_notes.py HISTORY.rst "$GITHUB_REF_NAME"
+
+    draft-release:
+        name: Draft GitHub release
+        needs: [check-release, build-wheels, build-sdist]
+        runs-on: ubuntu-latest
+        permissions:
+            # Needed to create the release and upload its assets.
+            contents: write
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+              with:
+                  path: dist
+                  merge-multiple: true
+
+            # The release stays a draft until the PyPI upload succeeds, so we
+            # can look over the notes and assets before approving the publish
+            # job.  The notes are RST, which GitHub shows as plain text.
+            - name: Create draft release
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                python3 ci/release_notes.py HISTORY.rst "$GITHUB_REF_NAME" > release-notes.rst
+                gh release create "$GITHUB_REF_NAME" dist/* \
+                    --repo "$GITHUB_REPOSITORY" \
+                    --draft \
+                    --verify-tag \
+                    --title "$GITHUB_REF_NAME" \
+                    --notes-file release-notes.rst
+
     publish:
         name: Publish to PyPI
-        needs: [build-wheels, build-sdist]
-        if: github.event_name == 'release' && github.event.action == 'published'
+        needs: draft-release
+        if: startsWith(github.ref, 'refs/tags/') && github.repository == 'natcap/pygeoprocessing'
         runs-on: ubuntu-latest
         # The pypi environment should be configured with required reviewers so
         # a release can't be uploaded without a maintainer signing off.  PyPI's
@@ -149,3 +208,17 @@ jobs:
 
             # Trusted publishing also generates PEP 740 attestations by default.
             - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
+
+    finalize-release:
+        name: Publish GitHub release
+        needs: publish
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+        steps:
+            # PyPI uploads can't be replaced, so the GitHub release is only
+            # published once the PyPI upload has succeeded.
+            - name: Publish release
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
