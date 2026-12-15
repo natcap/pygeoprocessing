@@ -3,6 +3,9 @@ Release History
 
 Unreleased Changes
 ------------------
+* Publishing to PyPI is now done from GitHub Actions via trusted publishing
+  when a GitHub release is published, following Scientific Python's
+  SPEC-0008.  https://github.com/natcap/pygeoprocessing/issues/498
 * Updating ``MANIFEST.in`` to include ``*.pxd`` and ``*.h``.
   https://github.com/natcap/pygeoprocessing/issues/505
 * Updating GitHub Actions-based build matrix for package builds and tests to
