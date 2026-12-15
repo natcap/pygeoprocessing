@@ -49,6 +49,10 @@ jobs:
             - name: setup-micromamba
               uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39  # v3.2.1
               with:
+                # Caches can be poisoned, so SPEC-0008 recommends against
+                # using them in workflows that produce release artifacts.
+                cache-downloads: false
+                cache-environment: false
                 condarc: |
                   channels:
                     - conda-forge
@@ -95,6 +99,10 @@ jobs:
             - name: setup-micromamba
               uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39  # v3.2.1
               with:
+                # Caches can be poisoned, so SPEC-0008 recommends against
+                # using them in workflows that produce release artifacts.
+                cache-downloads: false
+                cache-environment: false
                 condarc: |
                   channels:
                     - conda-forge
