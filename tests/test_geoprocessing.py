@@ -5584,6 +5584,45 @@ class TestGeoprocessing(unittest.TestCase):
                 signal_path)[n//2, n//2], signal_nodata)
         self.assertAlmostEqual(result[n//2, n//2], 1.0)
 
+    def test_convolve_2d_float64_target_nodata(self):
+        """Float64 nodata must survive a write to the output raster."""
+        signal = numpy.array([[-1, 2], [3, -1]], dtype=numpy.float64)
+        signal_path = os.path.join(self.workspace_dir, 'signal.tif')
+        kernel_path = os.path.join(self.workspace_dir, 'kernel.tif')
+        target_path = os.path.join(self.workspace_dir, 'target.tif')
+        _array_to_raster(signal, -1, signal_path)
+        _array_to_raster(numpy.ones((1, 1)), None, kernel_path)
+        target_nodata = float(numpy.finfo(numpy.float64).min)
+
+        for ignore_nodata in (False, True):
+            with self.subTest(ignore_nodata=ignore_nodata):
+                pygeoprocessing.convolve_2d(
+                    (signal_path, 1), (kernel_path, 1), target_path,
+                    ignore_nodata_and_edges=ignore_nodata,
+                    target_nodata=target_nodata)
+                raster = gdal.Open(target_path)
+                band = raster.GetRasterBand(1)
+                self.assertEqual(band.GetNoDataValue(), target_nodata)
+                numpy.testing.assert_array_equal(
+                    band.ReadAsArray()[signal == -1], target_nodata)
+                numpy.testing.assert_array_equal(
+                    band.GetMaskBand().ReadAsArray() == 0, signal == -1)
+                band = raster = None
+
+    def test_convolve_2d_float64_values(self):
+        """An identity kernel preserves signal digits below Float32 precision."""
+        signal = 1.0 + numpy.arange(16).reshape((4, 4)) * 2.0**-32
+        signal_path = os.path.join(self.workspace_dir, 'signal.tif')
+        kernel_path = os.path.join(self.workspace_dir, 'kernel.tif')
+        target_path = os.path.join(self.workspace_dir, 'target.tif')
+        _array_to_raster(signal, None, signal_path)
+        _array_to_raster(numpy.ones((1, 1)), None, kernel_path)
+        pygeoprocessing.convolve_2d(
+            (signal_path, 1), (kernel_path, 1), target_path)
+        numpy.testing.assert_allclose(
+            pygeoprocessing.raster_to_numpy_array(target_path), signal,
+            rtol=0, atol=1e-14)
+
     def test_convolve_2d_nodata(self):
         """PGP.geoprocessing: test convolve 2d (single thread)."""
         n_pixels = 100
