@@ -3476,7 +3476,8 @@ def convolve_2d(
 
         output_array = numpy.empty(
             (index_dict['win_ysize'], index_dict['win_xsize']),
-            dtype=numpy.float32)
+            dtype=(numpy.float64 if target_datatype == gdal.GDT_Float64
+                   else numpy.float32))
 
         # the inital data value in target_band is 0 because that is the
         # temporary nodata selected so that manual resetting of initial
@@ -3527,7 +3528,6 @@ def convolve_2d(
         f"convolution worker 100.0% complete on "
         f"{os.path.basename(target_path)}")
 
-    target_band.FlushCache()
     if ignore_nodata_and_edges:
         signal_nodata = get_raster_info(signal_path_band[0])['nodata'][
             signal_path_band[1]-1]
@@ -3571,6 +3571,9 @@ def convolve_2d(
             f"convolution nodata normalize 100.0% complete on "
             f"{os.path.basename(target_path)}")
 
+    # Flush after the reads and writes on this band so compressed blocks
+    # do not have to be written out twice during normalization.
+    target_band.FlushCache()
     # set the nodata value from 0 to a reasonable value for the result
     target_band.SetNoDataValue(target_nodata)
 
